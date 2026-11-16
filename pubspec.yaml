@@ -1,0 +1,49 @@
+name: just_animator_editor
+description: "The Animator for just_game_engine: animation state machines edited as a graph, for 2-D sprites and 3-D models, and the module that puts it in just_game_engine_editor."
+version: 0.1.0-beta.1
+homepage: https://engine.justunknown.com/
+repository: https://github.com/just-unknown-dev/just-animator-editor
+issue_tracker: https://github.com/just-unknown-dev/just-animator-editor/issues
+# A plugin: shared through the Asset Store from GitHub, never pub.dev.
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+  # just_game_engine (through just_box_2d and just_jolt) needs this.
+  flutter: ">=3.47.1"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # The runtime this edits: the `.animator.json` format (re-exported from
+  # just_game_engine_formats), the animator component and system, the
+  # atlas and model readers that name a source's clips.
+  just_game_engine: ^2.1.0
+
+  # The 3-D preview's posed model (PosedModel) and the model axes
+  # (gltfToEngine), which the engine's 3-D library does not re-export.
+  just_graphics_engine: ^0.2.0
+
+  # The signals the session publishes and the editor listens to.
+  just_signals: ^1.0.2
+
+  # The editor's module contract (lib/src/module/), and the kit the
+  # Animator draws with: the theme, the workspace header and keys, dialogs,
+  # fields, and the project's files (ProjectFiles, PackageAssetPaths).
+  #
+  # Design-time only: every library of this package is (just_store.json
+  # bans them all from a game's code), and the store adds the package to a
+  # game as a dev dependency, so none of it reaches a release build.
+  just_editor_core: ^0.2.0
+
+  # @internal, for what the library does not export.
+  meta: ^1.9.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

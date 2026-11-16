@@ -1,0 +1,49 @@
+{
+  "author": {
+    "name": "Just Unknown",
+    "url": "https://justunknown.com"
+  },
+  "category": "editors",
+  "description": "The Animator: animation state machines edited as a node graph, for 2-D sprites and 3-D models. States, transitions, parameters bound to your game, blend trees, and the state every character is in while the game plays.",
+  "editor": {
+    "editorOnlyLibraries": [
+      "*"
+    ],
+    "modules": [
+      {
+        "class": "AnimatorEditorModule",
+        "library": "package:just_animator_editor/just_animator_editor.dart",
+        "order": 25
+      }
+    ]
+  },
+  "id": "just_animator_editor",
+  "kind": "editor-extension",
+  "license": {
+    "file": "LICENSE",
+    "spdx": "BSD-3-Clause"
+  },
+  "name": "Animator",
+  "permissions": [
+    "files"
+  ],
+  "previews": [
+    "store/card.png"
+  ],
+  "requires": {
+    "flutter": ">=3.47.1",
+    "just_game_engine": "^2.1.0",
+    "just_game_engine_editor": "^0.2.0"
+  },
+  "schema": 1,
+  "stage": "beta",
+  "summary": "Build animation state machines for sprites and 3-D characters as a graph.",
+  "tags": [
+    "animation",
+    "animator",
+    "state-machine",
+    "2d",
+    "3d"
+  ],
+  "version": "0.1.0-beta.1"
+}
