@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:just_editor_core/just_editor_core.dart'
-    show EditorTheme, PackageAssetPaths;
+    show EditorTheme, PackageAssetPaths, PreviewGrid2D, PreviewLoader;
 import 'package:just_game_engine/just_game_engine.dart';
 import 'package:meta/meta.dart' show internal;
 
@@ -100,7 +100,7 @@ class _AnimatorSpriteStageState extends State<AnimatorSpriteStage> {
     if (path != _loaded) _load(path);
     final atlas = _atlas;
     if (_problem != null) return _Note(_problem!);
-    if (atlas == null) return const _Note('Reading the atlas…');
+    if (atlas == null) return const PreviewLoader(label: 'Reading the atlas…');
     final out = widget.simulation.output;
     final layer = out == null ? null : _shown(out);
     final leaf = layer?.heaviest;
@@ -167,7 +167,9 @@ class _Note extends StatelessWidget {
   );
 }
 
-/// A frame of an atlas, fitted to the stage, pixels kept square.
+/// A frame of an atlas, fitted to the stage, pixels kept square, standing
+/// on the ground line over the preview grid (a cell a power of two of the
+/// sprite's pixels, at least 16 on screen).
 final class _FramePainter extends CustomPainter {
   _FramePainter(this.image, this.frame);
 
@@ -185,6 +187,17 @@ final class _FramePainter extends CustomPainter {
       (size.height - h) / 2,
       w,
       h,
+    );
+    var pixels = 1.0;
+    while (pixels * scale < 16) {
+      pixels *= 2;
+    }
+    PreviewGrid2D.paint(
+      canvas,
+      Offset.zero & size,
+      origin: Offset(size.width / 2, dst.bottom),
+      cell: pixels * scale,
+      groundY: dst.bottom,
     );
     canvas.drawImageRect(
       image,

@@ -26,7 +26,7 @@ dependencies:
   just_graphics_engine: ^0.2.0
 
   # The signals the session publishes and the editor listens to.
-  just_signals: ^1.0.2
+  just_signals: ^2.0.0
 
   # The editor's module contract (lib/src/module/), and the kit the
   # Animator draws with: the theme, the workspace header and keys, dialogs,

@@ -106,20 +106,24 @@ class _AnimatorPreviewPaneState extends State<AnimatorPreviewPane>
                 ),
                 VerticalDivider(width: 1, color: EditorTheme.border),
                 Expanded(
-                  child: _model
-                      ? AnimatorModelStage(
-                          session: widget.session,
-                          simulation: _sim,
-                        )
-                      : _skeleton2D
-                      ? AnimatorSkeleton2DStage(
-                          session: widget.session,
-                          simulation: _sim,
-                        )
-                      : AnimatorSpriteStage(
-                          session: widget.session,
-                          simulation: _sim,
-                        ),
+                  // The backdrop every preview window has.
+                  child: ColoredBox(
+                    color: PreviewLook.backdrop,
+                    child: _model
+                        ? AnimatorModelStage(
+                            session: widget.session,
+                            simulation: _sim,
+                          )
+                        : _skeleton2D
+                        ? AnimatorSkeleton2DStage(
+                            session: widget.session,
+                            simulation: _sim,
+                          )
+                        : AnimatorSpriteStage(
+                            session: widget.session,
+                            simulation: _sim,
+                          ),
+                  ),
                 ),
               ],
             ),

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -50,6 +51,10 @@ class _AnimatorSkeleton2DStageState extends State<AnimatorSkeleton2DStage> {
   BonePlayer2D? _player;
   double _lastTime = 0;
   Rect? _bounds;
+
+  /// Where the skeleton stands (its space, +Y down): the lowest point of
+  /// its bones in the setup pose, the root at least.
+  double _ground = 0;
 
   @override
   void initState() {
@@ -120,6 +125,7 @@ class _AnimatorSkeleton2DStageState extends State<AnimatorSkeleton2DStage> {
         _instance = instance;
         _component.instance = instance;
         _bounds = _boundsOf(instance);
+        _ground = _groundOf(instance);
       });
     } catch (e) {
       if (mounted && _loaded == path) {
@@ -142,13 +148,27 @@ class _AnimatorSkeleton2DStageState extends State<AnimatorSkeleton2DStage> {
     return rect.inflate((rect.longestSide / 8).clamp(16.0, double.infinity));
   }
 
+  /// The lowest point of the setup pose's bones, the root at least.
+  static double _groundOf(Skeleton2DInstance instance) {
+    final w = instance.world;
+    var low = 0.0;
+    for (var b = 0; b < instance.data.boneCount; b++) {
+      final y = w[b * 6 + 5];
+      final tip = y + w[b * 6 + 2] * instance.data.file.bones[b].length;
+      low = math.max(low, math.max(y, tip));
+    }
+    return low;
+  }
+
   @override
   Widget build(BuildContext context) {
     final path = widget.session.graph.value.atlasPath.trim();
     if (path != _loaded) _load(path);
     if (_problem != null) return _Note(_problem!);
     final instance = _instance;
-    if (instance == null) return const _Note('Reading the skeleton…');
+    if (instance == null) {
+      return const PreviewLoader(label: 'Reading the skeleton…');
+    }
     if (instance.atlas == null) {
       return const _Note(
         'The skeleton names no atlas: its parts have no '
@@ -161,6 +181,7 @@ class _AnimatorSkeleton2DStageState extends State<AnimatorSkeleton2DStage> {
         entity: _entity,
         item: _item,
         bounds: _bounds ?? Rect.zero,
+        ground: _ground,
         version: widget.simulation.time,
       ),
       child: const SizedBox.expand(),
@@ -194,6 +215,7 @@ final class _SkeletonPainter extends CustomPainter {
     required this.entity,
     required this.item,
     required this.bounds,
+    required this.ground,
     required this.version,
   });
 
@@ -201,6 +223,9 @@ final class _SkeletonPainter extends CustomPainter {
   final Entity entity;
   final Skeleton2DRenderItem item;
   final Rect bounds;
+
+  /// Where the skeleton stands, in its space: the ground line.
+  final double ground;
   final double version;
 
   @override
@@ -211,6 +236,19 @@ final class _SkeletonPainter extends CustomPainter {
             ? size.width / bounds.width
             : size.height / bounds.height) *
         0.9;
+    // The skeleton's root on the stage: a bright grid line crosses there,
+    // a cell every 16 of its units, and the ground line under it.
+    final root = Offset(
+      size.width / 2 - bounds.center.dx * fit,
+      size.height / 2 - bounds.center.dy * fit,
+    );
+    PreviewGrid2D.paint(
+      canvas,
+      Offset.zero & size,
+      origin: root,
+      cell: 16 * fit,
+      groundY: root.dy + ground * fit,
+    );
     canvas
       ..save()
       ..translate(size.width / 2, size.height / 2)

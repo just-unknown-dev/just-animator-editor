@@ -6,7 +6,13 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:just_editor_core/just_editor_core.dart'
-    show EditorTheme, OrbitFlyEditorView, PackageAssetPaths;
+    show
+        EditorTheme,
+        OrbitFlyEditorView,
+        PackageAssetPaths,
+        PreviewGrid3D,
+        PreviewLoader,
+        PreviewLook;
 import 'package:just_game_engine/just_game_engine.dart';
 import 'package:just_game_engine/just_game_engine_3d.dart';
 import 'package:just_graphics_engine/just_graphics_engine.dart'
@@ -55,10 +61,19 @@ class _AnimatorModelStageState extends State<AnimatorModelStage>
   Renderer3D? _gpu;
   String? _loaded;
   String? _problem;
+
+  /// Whether the model [_loaded] names is still being read: a loader
+  /// covers the view meanwhile.
+  bool _loading = false;
+
+  /// The ground the model stands on, as it opened: its height (the
+  /// engine's +Y is down: the box's lowest point), the grid's spacing and
+  /// where under the model it is centred. Null before a model has opened.
+  ({double ground, double step, double x, double z})? _grid;
   GpuModel? _model;
   PosedModel? _posed;
   PlayerScratch? _scratch;
-  Render3DScene _scene = Render3DScene();
+  Render3DScene _scene = _backed(Render3DScene());
   final Render3DView _camera = Render3DView();
   final AnimationPlayerComponent _player = AnimationPlayerComponent(
     crossfade: 0,
@@ -109,6 +124,15 @@ class _AnimatorModelStageState extends State<AnimatorModelStage>
     super.dispose();
   }
 
+  /// [scene] over the backdrop every preview window has, with no sky.
+  static Render3DScene _backed(Render3DScene scene) {
+    final env = scene.environment;
+    env
+      ..sky = false
+      ..clearColor = PreviewLook.sceneClearLinear(exposure: env.exposure);
+    return scene;
+  }
+
   /// Takes the step's root travel into [_travel] and the trail.
   void _takeTravel() {
     final p = _player;
@@ -145,6 +169,7 @@ class _AnimatorModelStageState extends State<AnimatorModelStage>
     _loaded = path;
     _problem = null;
     final gpu = _gpu;
+    _loading = gpu != null;
     if (gpu == null) return;
     try {
       final file = PackageAssetPaths.of(widget.session.root).absolute(path);
@@ -170,21 +195,34 @@ class _AnimatorModelStageState extends State<AnimatorModelStage>
       // Added at the origin, as the engine adds models: `place` turns
       // glTF's axes into the engine's. (Given them here too, they were
       // turned twice, and the box framed lay under the ground.)
-      _scene = Render3DScene()
+      _scene = _backed(Render3DScene())
         ..addModel(model, Matrix4.identity(), posed: posed);
       posed
         ..update()
         ..place(Matrix4.identity()..multiply(gltfToEngine));
       // Framed whole, as it stands before it plays.
       final instances = _scene.instances;
+      ({double ground, double step, double x, double z})? grid;
       if (instances.isNotEmpty) {
         final box = Aabb3();
         for (final i in instances) {
           box.addBox(i.bounds);
         }
         _orbit.focusOn(box);
+        final across = math.max(
+          box.max.y - box.min.y,
+          math.max(box.max.x - box.min.x, box.max.z - box.min.z),
+        );
+        grid = (
+          ground: box.max.y,
+          step: PreviewGrid3D.stepFor(across),
+          x: (box.min.x + box.max.x) / 2,
+          z: (box.min.z + box.max.z) / 2,
+        );
       }
       setState(() {
+        _loading = false;
+        _grid = grid;
         _model = model;
         _posed = posed;
         _scratch = PlayerScratch(model.data.nodes.length);
@@ -192,7 +230,10 @@ class _AnimatorModelStageState extends State<AnimatorModelStage>
       if (!_ticker.isActive) _ticker.start();
     } catch (e) {
       if (mounted && _loaded == path) {
-        setState(() => _problem = 'Could not load $path: $e');
+        setState(() {
+          _loading = false;
+          _problem = 'Could not load $path: $e';
+        });
       }
     }
   }
@@ -229,11 +270,9 @@ class _AnimatorModelStageState extends State<AnimatorModelStage>
     final path = widget.session.graph.value.atlasPath.trim();
     final gpu = _gpu;
     if (gpu == null) {
-      return _note(
-        _unsupported == null
-            ? 'Starting the 3-D view…'
-            : 'The 3-D preview needs Flutter GPU: $_unsupported',
-      );
+      return _unsupported == null
+          ? const PreviewLoader(label: 'Starting the 3-D view…')
+          : _note('The 3-D preview needs Flutter GPU: $_unsupported');
     }
     if (path != _loaded) _load(path);
     if (_problem != null) return _note(_problem!);
@@ -264,11 +303,23 @@ class _AnimatorModelStageState extends State<AnimatorModelStage>
               // Drawn again every frame on its own, not with the window.
               child: RepaintBoundary(
                 child: CustomPaint(
-                  painter: _TrailPainter(_trail, _camera, repaint: _drawn),
+                  painter: _TrailPainter(
+                    _trail,
+                    _camera,
+                    grid: _grid,
+                    repaint: _drawn,
+                  ),
                 ),
               ),
             ),
           ),
+          if (_loading)
+            const Positioned.fill(
+              child: ColoredBox(
+                color: PreviewLook.backdrop,
+                child: PreviewLoader(label: 'Loading the model…'),
+              ),
+            ),
         ],
       ),
     );
@@ -286,32 +337,41 @@ class _AnimatorModelStageState extends State<AnimatorModelStage>
   );
 }
 
-/// Root motion's trail, drawn over the 3-D view through its camera: where
-/// the model has walked, and a cross where it started.
+/// The ground under the model, as every 3-D preview draws it, and root
+/// motion's trail, drawn over the 3-D view through its camera: where the
+/// model has walked, and a cross where it started.
 final class _TrailPainter extends CustomPainter {
-  _TrailPainter(this.trail, this.camera, {required Listenable repaint})
-    : super(repaint: repaint);
+  _TrailPainter(
+    this.trail,
+    this.camera, {
+    this.grid,
+    required Listenable repaint,
+  }) : super(repaint: repaint);
 
   final List<Vector3?> trail;
   final Render3DView camera;
 
-  /// [p] on screen, through [m] (clip y points down); null behind the eye.
-  static Offset? _project(Matrix4 m, Size size, double x, double y, double z) {
-    final s = m.storage;
-    final cx = s[0] * x + s[4] * y + s[8] * z + s[12];
-    final cy = s[1] * x + s[5] * y + s[9] * z + s[13];
-    final w = s[3] * x + s[7] * y + s[11] * z + s[15];
-    if (w <= 1e-6) return null;
-    return Offset(
-      (cx / w + 1) / 2 * size.width,
-      (cy / w + 1) / 2 * size.height,
-    );
-  }
+  /// The ground's grid; none before a model has opened.
+  final ({double ground, double step, double x, double z})? grid;
+
+  static Offset? _project(Matrix4 m, Size size, double x, double y, double z) =>
+      PreviewGrid3D.project(m, size, x, y, z);
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (trail.isEmpty) return;
     final m = camera.projection.multiplied(camera.view);
+    if (grid case final g?) {
+      PreviewGrid3D.paint(
+        canvas,
+        size,
+        m,
+        groundY: g.ground,
+        step: g.step,
+        centreX: g.x,
+        centreZ: g.z,
+      );
+    }
+    if (trail.isEmpty) return;
     final line = Paint()
       ..color = const Color(0xCC7DE6B1)
       ..strokeWidth = 2
